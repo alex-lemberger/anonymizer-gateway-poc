@@ -1,0 +1,469 @@
+# Anonymizer-gateway vocabulary ontology.
+# Load-bearing intent: Presidio recognizer registry, routing table, vault ACL,
+# and eval-label schema are generated/validated from this file (see
+# ../anonymizer-gateway-ontology-sketch.md §5). Tier downgrades on
+# implies_tier edges are BREAKING changes — they silently widen routes.
+# Gates: validate.py --strict, cq_check.py, ontodiff.py --fail-on-breaking.
+
+ontology:
+  id: anonymizer-gateway
+  version: 0.3.0
+  description: Vocabulary layer for an LLM anonymizer gateway in a regulated
+    enterprise — entity classes, detection methods, transformations,
+    sensitivity tiers, egress routes, and their governance bindings.
+
+relations:
+  - id: detected_by
+    label: detected by
+    domain: entity_class
+    range: detection_method
+    description: The gateway locates spans of this entity class using this
+      detection mechanism.
+
+  - id: transformed_by
+    label: transformed by
+    domain: entity_class
+    range: transformation
+    description: Detected spans of this entity class are replaced by this
+      operation before egress.
+
+  - id: reidentifiable_by
+    label: re-identifiable by
+    domain: entity_class
+    range: role
+    description: This role is authorized to re-hydrate (reverse) transformed
+      spans of this entity class via the mapping vault.
+
+  - id: implies_tier
+    label: implies tier
+    domain: entity_class
+    range: data_tier
+    description: Presence of this entity class raises a document to at least
+      this sensitivity tier; the governing tier of a document is the maximum
+      rank over all detected entity classes.
+
+  - id: allows_route
+    label: allows route
+    domain: data_tier
+    range: route
+    description: Documents governed by this tier may take this egress route.
+
+  - id: implements_route
+    label: implements route
+    domain: model_endpoint
+    range: route
+    description: This concrete model endpoint serves traffic for this route.
+      Instantiated in the A-Box (endpoints are instances, not classes).
+
+  - id: implies_min_tier
+    label: implies minimum tier
+    domain: use_case
+    range: data_tier
+    description: Prompts issued in this use-case context are governed by at
+      least this tier regardless of detected content — the AI Act high-risk
+      floor. The governing tier of a request is the maximum of the
+      entity-implied document tier and the use-case floor.
+
+  - id: sourced_from
+    label: sourced from
+    domain: semantic_entity
+    range: source_of_record
+    description: The detection dictionary for this semantic entity class is
+      synced from this authoritative internal system.
+
+  - id: covers
+    label: covers
+    domain: eval_corpus
+    range: entity_class
+    description: This eval corpus contains labeled occurrences of this entity
+      class and measures detection recall for it. Instantiated in the A-Box
+      (corpora are instances, not classes).
+
+classes:
+  # ── entity classes (the core taxonomy) ─────────────────────────────
+  - id: entity_class
+    label: Entity class
+    definition: A category of sensitive information that may occur in
+      outbound LLM traffic and requires detection and transformation before
+      leaving the perimeter.
+
+  - id: structural_entity
+    label: Structural entity
+    definition: An entity class identifiable by surface form alone — pattern,
+      checksum, or format — without needing surrounding context.
+    is_a: entity_class
+
+  - id: semantic_entity
+    label: Semantic entity
+    definition: An entity class whose surface form is ordinary language and
+      which is identifiable only from context or a curated dictionary.
+    is_a: entity_class
+
+  - id: iban
+    label: IBAN
+    definition: An international bank account number, detectable by its
+      country-prefixed format and check digits.
+    is_a: structural_entity
+
+  - id: policy_number
+    label: Policy number
+    definition: An insurance policy identifier following the organization's
+      documented numbering scheme.
+    is_a: structural_entity
+    synonyms: [versicherungsscheinnummer]
+
+  - id: contract_id
+    label: Contract ID
+    definition: An internal contract identifier following the organization's
+      documented numbering scheme, distinct from customer-facing policy numbers.
+    is_a: structural_entity
+
+  - id: date_of_birth
+    label: Date of birth
+    definition: A calendar date that identifies a natural person's birth,
+      detectable by date format plus labeling context.
+    is_a: structural_entity
+
+  - id: monetary_amount
+    label: Monetary amount
+    definition: A currency-denominated figure such as a premium, claim payout,
+      or account balance, detectable by number-plus-currency format.
+    is_a: structural_entity
+
+  - id: client_name
+    label: Client name
+    definition: The personal or company name of a customer of the
+      organization, recognizable only from linguistic context.
+    is_a: semantic_entity
+
+  - id: employee_name
+    label: Employee name
+    definition: The personal name of a member of the organization's
+      workforce, recognizable only from linguistic context.
+    is_a: semantic_entity
+
+  - id: project_codename
+    label: Project codename
+    definition: An internal name for an unannounced project or initiative,
+      maintained as a curated dictionary entry.
+    is_a: semantic_entity
+
+  - id: product_name
+    label: Product name
+    definition: The name of an organization product or tariff, including
+      unreleased ones, maintained as a curated dictionary entry.
+    is_a: semantic_entity
+
+  - id: proprietary_method
+    label: Proprietary method
+    definition: A description of internal business logic such as an actuarial
+      formula, pricing model, or underwriting rule — semantic IP whose content
+      itself is the payload and which no entity substitution can protect.
+    is_a: semantic_entity
+
+  # ── detection methods ──────────────────────────────────────────────
+  - id: detection_method
+    label: Detection method
+    definition: A mechanism the gateway uses to locate entity spans in
+      outbound text.
+
+  - id: regex_pattern
+    label: Regex pattern
+    definition: Detection via regular expression and optional checksum
+      validation over surface form.
+    is_a: detection_method
+
+  - id: dictionary_lookup
+    label: Dictionary lookup
+    definition: Detection via exact or fuzzy match against a curated term
+      list synced from a system of record.
+    is_a: detection_method
+
+  - id: ner_model
+    label: NER model
+    definition: Detection via a trained named-entity-recognition model;
+      German-language capability is the binding requirement.
+    is_a: detection_method
+
+  - id: llm_detector
+    label: LLM detector
+    definition: Detection via a locally hosted language model that flags
+      contextually sensitive spans no pattern or dictionary can capture.
+    is_a: detection_method
+
+  # ── transformations ────────────────────────────────────────────────
+  - id: transformation
+    label: Transformation
+    definition: An operation that replaces a detected entity span in the
+      prompt before egress.
+
+  - id: masking
+    label: Masking
+    definition: Irreversible replacement of a span with a generic type token
+      such as PERSON; destroys entity distinctness and is reserved for
+      content that must never be reconstructable.
+    is_a: transformation
+    attrs: {reversible: false}
+
+  - id: consistent_pseudonym
+    label: Consistent pseudonym
+    definition: Reversible replacement with a placeholder that stays stable
+      for the same entity within a session, preserving the model's ability
+      to reason across mentions; mapping held in the vault.
+    is_a: transformation
+    attrs: {reversible: true}
+
+  - id: format_preserving_encryption
+    label: Format-preserving encryption
+    definition: Reversible replacement of numbers, dates, or amounts with
+      ciphertext of identical format so arithmetic and date logic still work;
+      keys held in the vault.
+    is_a: transformation
+    synonyms: [fpe]
+    attrs: {reversible: true}
+
+  - id: synthetic_replacement
+    label: Synthetic replacement
+    definition: Reversible replacement with realistic fake values that improve
+      model behavior at the cost of a muddier audit trail; mapping held in
+      the vault.
+    is_a: transformation
+    attrs: {reversible: true}
+
+  - id: generalization
+    label: Generalization
+    definition: Irreversible replacement of a span with a coarser or abstracted
+      form — an exact value becomes a range, a proprietary description becomes
+      a generic characterization produced by a local sanitizer model — trading
+      precision for egress safety while keeping the span useful for reasoning,
+      unlike masking which destroys it.
+    is_a: transformation
+    synonyms: [abstraction, coarsening]
+    attrs: {reversible: false}
+
+  # ── data tiers (rank in definition; max rule = query over rank) ────
+  - id: data_tier
+    label: Data tier
+    definition: A sensitivity level, ordered by rank, that governs which
+      egress routes a document may take.
+
+  - id: public
+    label: Public
+    definition: Rank 0. Content already published or intended for
+      publication; no protection required.
+    is_a: data_tier
+    attrs: {rank: 0}
+
+  - id: internal
+    label: Internal
+    definition: Rank 1. Content restricted to the organization but not
+      damaging if a sanitized form leaves via an anonymized route.
+    is_a: data_tier
+    attrs: {rank: 1}
+
+  - id: confidential
+    label: Confidential
+    definition: Rank 2. Content whose disclosure harms clients or the
+      organization; may leave only via region-pinned or local routes after
+      anonymization.
+    is_a: data_tier
+    attrs: {rank: 2}
+
+  - id: secret
+    label: Secret
+    definition: Rank 3. Crown-jewel content, including semantic IP that
+      cannot be sanitized; must never leave the perimeter.
+    is_a: data_tier
+    attrs: {rank: 3}
+
+  # ── routes ─────────────────────────────────────────────────────────
+  - id: route
+    label: Route
+    definition: A permitted egress path from the gateway to a model serving
+      location.
+
+  - id: direct_frontier
+    label: Direct frontier
+    definition: Unmodified pass-through to a frontier provider API under
+      zero-data-retention terms.
+    is_a: route
+
+  - id: anonymized_frontier
+    label: Anonymized frontier
+    definition: Frontier provider API reached only through the full
+      detect-transform-rehydrate pipeline.
+    is_a: route
+
+  - id: pinned_cloud
+    label: Pinned cloud
+    definition: A hyperscaler-hosted model deployment pinned to an approved
+      region, reached through the anonymization pipeline.
+    is_a: route
+
+  - id: local_model
+    label: Local model
+    definition: An in-house model served inside the perimeter; the only
+      route for content that cannot be sanitized.
+    is_a: route
+
+  # ── use cases (AI Act view: classifies context, not content) ───────
+  - id: use_case
+    label: Use case
+    definition: The business context in which a prompt is issued, classified
+      independently of the data it contains; the EU AI Act's Annex III
+      assigns risk by use case, whereas data tiers classify content — a
+      public-data prompt inside a high-risk workflow is still high-risk usage.
+
+  - id: credit_scoring
+    label: Credit scoring
+    definition: Evaluating the creditworthiness of natural persons or
+      establishing their credit score; high-risk under AI Act Annex III 5(b).
+    is_a: use_case
+    attrs: {high_risk: true, annex_iii: 5b}
+
+  - id: insurance_risk_pricing
+    label: Insurance risk pricing
+    definition: Risk assessment and pricing for life and health insurance of
+      natural persons; high-risk under AI Act Annex III 5(c).
+    is_a: use_case
+    attrs: {high_risk: true, annex_iii: 5c}
+
+  - id: internal_productivity
+    label: Internal productivity
+    definition: General drafting, summarization, and question-answering by
+      employees with no direct effect on decisions about natural persons.
+    is_a: use_case
+    attrs: {high_risk: false}
+
+  # ── governance ─────────────────────────────────────────────────────
+  - id: role
+    label: Role
+    definition: An access-control identity relevant to re-identification of
+      transformed entities.
+
+  - id: end_user
+    label: End user
+    definition: The requesting employee, entitled to re-hydration of
+      low-sensitivity entities within their own session only.
+    is_a: role
+
+  - id: compliance_officer
+    label: Compliance officer
+    definition: A member of the compliance function entitled to audited
+      re-identification of client-related entities.
+    is_a: role
+
+  - id: breakglass_admin
+    label: Break-glass admin
+    definition: An emergency identity whose every re-identification triggers
+      an alarm and review; sole role for secret-tier content.
+    is_a: role
+
+  - id: source_of_record
+    label: Source of record
+    definition: An authoritative internal system from which entity
+      dictionaries are synced; ownership sits with data governance, not the
+      gateway team.
+
+  - id: crm
+    label: CRM
+    definition: The customer-relationship system holding client identities,
+      contracts, and policies.
+    is_a: source_of_record
+
+  - id: hr_system
+    label: HR system
+    definition: The human-resources system holding workforce identities.
+    is_a: source_of_record
+
+  - id: project_registry
+    label: Project registry
+    definition: The internal register of projects, codenames, and product
+      or tariff names.
+    is_a: source_of_record
+
+  # ── runtime assets (instantiated in the A-Box) ─────────────────────
+  - id: runtime_asset
+    label: Runtime asset
+    definition: A deployable artifact bound to this vocabulary at runtime and
+      recorded as A-Box instances rather than subclasses.
+
+  - id: model_endpoint
+    label: Model endpoint
+    definition: A concrete model serving deployment that implements one or
+      more egress routes.
+    is_a: runtime_asset
+
+  - id: eval_corpus
+    label: Eval corpus
+    definition: A labeled red-team document set that measures detection
+      recall for the entity classes it covers, with a recall gate attribute.
+    is_a: runtime_asset
+
+edges:
+  # ── detection bindings (CQ1/CQ2: every entity leaf must appear) ────
+  - [iban, detected_by, regex_pattern]
+  - [policy_number, detected_by, regex_pattern]
+  - [contract_id, detected_by, regex_pattern]
+  - [date_of_birth, detected_by, regex_pattern]
+  - [monetary_amount, detected_by, regex_pattern]
+  - [client_name, detected_by, ner_model]
+  - [employee_name, detected_by, ner_model]
+  - [project_codename, detected_by, dictionary_lookup]
+  - [product_name, detected_by, dictionary_lookup]
+  - [proprietary_method, detected_by, llm_detector]
+
+  # ── transformation bindings (CQ3) ──────────────────────────────────
+  - [iban, transformed_by, format_preserving_encryption]
+  - [policy_number, transformed_by, format_preserving_encryption]
+  - [contract_id, transformed_by, consistent_pseudonym]
+  - [date_of_birth, transformed_by, format_preserving_encryption]
+  - [monetary_amount, transformed_by, format_preserving_encryption]
+  - [client_name, transformed_by, consistent_pseudonym]
+  - [employee_name, transformed_by, consistent_pseudonym]
+  - [project_codename, transformed_by, consistent_pseudonym]
+  - [product_name, transformed_by, consistent_pseudonym]
+  - [proprietary_method, transformed_by, generalization]
+
+  # ── re-identification bindings (CQ4 → vault ACL) ───────────────────
+  - [iban, reidentifiable_by, compliance_officer]
+  - [policy_number, reidentifiable_by, compliance_officer]
+  - [contract_id, reidentifiable_by, compliance_officer]
+  - [date_of_birth, reidentifiable_by, compliance_officer]
+  - [monetary_amount, reidentifiable_by, end_user]
+  - [client_name, reidentifiable_by, compliance_officer]
+  - [employee_name, reidentifiable_by, compliance_officer]
+  - [project_codename, reidentifiable_by, compliance_officer]
+  - [product_name, reidentifiable_by, end_user]
+  - [proprietary_method, reidentifiable_by, breakglass_admin]
+
+  # ── tier bindings (CQ5/CQ6; downgrades are BREAKING) ───────────────
+  - [iban, implies_tier, confidential]
+  - [policy_number, implies_tier, confidential]
+  - [contract_id, implies_tier, internal]
+  - [date_of_birth, implies_tier, confidential]
+  - [monetary_amount, implies_tier, internal]
+  - [client_name, implies_tier, confidential]
+  - [employee_name, implies_tier, internal]
+  - [project_codename, implies_tier, confidential]
+  - [product_name, implies_tier, internal]
+  - [proprietary_method, implies_tier, secret]
+
+  # ── routing (CQ6/CQ7 → generated routing table) ────────────────────
+  - [public, allows_route, direct_frontier]
+  - [internal, allows_route, anonymized_frontier]
+  - [confidential, allows_route, pinned_cloud]
+  - [confidential, allows_route, local_model]
+  - [secret, allows_route, local_model]
+
+  # ── use-case tier floors (CQ11 → routing table, AI Act flag) ───────
+  - [credit_scoring, implies_min_tier, confidential]
+  - [insurance_risk_pricing, implies_min_tier, confidential]
+  - [internal_productivity, implies_min_tier, public]
+
+  # ── dictionary sources (CQ8 → sync jobs) ───────────────────────────
+  - [client_name, sourced_from, crm]
+  - [employee_name, sourced_from, hr_system]
+  - [project_codename, sourced_from, project_registry]
+  - [product_name, sourced_from, project_registry]
+  - [proprietary_method, sourced_from, project_registry]

@@ -1,0 +1,21 @@
+# GENERATED from ontology.yaml — do not hand-edit; regenerate.
+client_name:
+- compliance_officer
+contract_id:
+- compliance_officer
+date_of_birth:
+- compliance_officer
+employee_name:
+- compliance_officer
+iban:
+- compliance_officer
+monetary_amount:
+- end_user
+policy_number:
+- compliance_officer
+product_name:
+- end_user
+project_codename:
+- compliance_officer
+proprietary_method:
+- breakglass_admin

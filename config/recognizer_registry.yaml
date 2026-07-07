@@ -1,0 +1,11 @@
+# GENERATED from ontology.yaml — do not hand-edit; regenerate.
+client_name: ner_model
+contract_id: regex_pattern
+date_of_birth: regex_pattern
+employee_name: ner_model
+iban: regex_pattern
+monetary_amount: regex_pattern
+policy_number: regex_pattern
+product_name: dictionary_lookup
+project_codename: dictionary_lookup
+proprietary_method: llm_detector

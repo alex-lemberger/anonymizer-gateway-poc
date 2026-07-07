@@ -1,0 +1,34 @@
+# GENERATED from ontology.yaml — do not hand-edit; regenerate.
+entity_tiers:
+  client_name: confidential
+  contract_id: internal
+  date_of_birth: confidential
+  employee_name: internal
+  iban: confidential
+  monetary_amount: internal
+  policy_number: confidential
+  product_name: internal
+  project_codename: confidential
+  proprietary_method: secret
+tiers:
+  confidential:
+    rank: 2
+    routes:
+    - local_model
+    - pinned_cloud
+  internal:
+    rank: 1
+    routes:
+    - anonymized_frontier
+  public:
+    rank: 0
+    routes:
+    - direct_frontier
+  secret:
+    rank: 3
+    routes:
+    - local_model
+use_case_floors:
+  credit_scoring: confidential
+  insurance_risk_pricing: confidential
+  internal_productivity: public

@@ -1,7 +1,8 @@
 # anonymizer-gateway-poc
 
-Working proof-of-concept for the LLM anonymizer-gateway advisory set
-(`~/.claude/docs/anonymizer-middleware-decision-map.md` and companions).
+Working proof-of-concept for an LLM anonymizer gateway in a regulated
+enterprise (bank/insurance), implementing the architecture from a private
+advisory doc set (decision map, threat model, eval methodology).
 German-language detect → pseudonymize → LLM → re-hydrate loop with
 ontology-generated configuration and a statistics-honest recall evaluation.
 
